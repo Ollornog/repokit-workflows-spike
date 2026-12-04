@@ -1,0 +1,93 @@
+# Minimal reusable workflow for a spike: one input, one explicitly passed secret.
+name: reusable-probe
+
+on:
+  workflow_call:
+    inputs:
+      greeting:
+        description: Text echoed by the job
+        type: string
+        required: true
+    secrets:
+      PROBE_SECRET:
+        description: Passed explicitly by the caller (no "secrets inherit")
+        required: true
+    outputs:
+      secret_seen:
+        description: "'yes' if the secret arrived non-empty"
+        value: ${{ jobs.probe.outputs.secret_seen }}
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      secret_seen: ${{ steps.secret.outputs.seen }}
+    steps:
+      - name: Version of this reusable workflow
+        run: echo "reusable-probe version 1"
+      - name: Input
+        env:
+          GREETING: ${{ inputs.greeting }}
+        run: echo "greeting=$GREETING"
+      - name: Secret arrived? (only length and hash prefix, never the value)
+        id: secret
+        env:
+          PROBE_SECRET: ${{ secrets.PROBE_SECRET }}
+        run: |
+          if [ -n "$PROBE_SECRET" ]; then
+            echo "secret: present, length ${#PROBE_SECRET}, sha256 prefix $(printf %s "$PROBE_SECRET" | sha256sum | cut -c1-8)"
+            echo "seen=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "secret: EMPTY"
+            echo "seen=no" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Context as seen inside the called workflow
+        env:
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          GH_WORKFLOW: ${{ github.workflow }}
+          GH_WORKFLOW_REF: ${{ github.workflow_ref }}
+          GH_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          GH_SHA: ${{ github.sha }}
+          GH_REF: ${{ github.ref }}
+          JOB_WORKFLOW_REF: ${{ job.workflow_ref }}
+          JOB_WORKFLOW_SHA: ${{ job.workflow_sha }}
+          JOB_WORKFLOW_REPO: ${{ job.workflow_repository }}
+          JOB_WORKFLOW_FILE: ${{ job.workflow_file_path }}
+          WR_NAME: ${{ github.event.workflow_run.name }}
+          WR_EVENT: ${{ github.event.workflow_run.event }}
+          WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WR_REPO: ${{ github.event.workflow_run.repository.full_name }}
+        run: |
+          echo "github.repository=$REPO"
+          echo "github.event_name=$EVENT_NAME"
+          echo "github.workflow=$GH_WORKFLOW"
+          echo "github.workflow_ref=$GH_WORKFLOW_REF"
+          echo "github.workflow_sha=$GH_WORKFLOW_SHA"
+          echo "github.sha=$GH_SHA"
+          echo "github.ref=$GH_REF"
+          echo "job.workflow_ref=$JOB_WORKFLOW_REF"
+          echo "job.workflow_sha=$JOB_WORKFLOW_SHA"
+          echo "job.workflow_repository=$JOB_WORKFLOW_REPO"
+          echo "job.workflow_file_path=$JOB_WORKFLOW_FILE"
+          echo "github.event.workflow_run.name=$WR_NAME"
+          echo "github.event.workflow_run.event=$WR_EVENT"
+          echo "github.event.workflow_run.head_sha=$WR_HEAD_SHA"
+          echo "github.event.workflow_run.repository.full_name=$WR_REPO"
+      - name: Top-level keys of github.event
+        env:
+          EVENT_JSON: ${{ toJSON(github.event) }}
+        run: printf '%s' "$EVENT_JSON" | jq -c 'keys'
+      - name: Check out this reusable workflow's own repository at its own SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: own
+          persist-credentials: false
+      - name: Show the checked-out revision
+        run: git -C own log -1 --format='own checkout at %H'

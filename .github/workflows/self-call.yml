@@ -1,0 +1,16 @@
+# Calls the reusable workflow from the same repository (local path).
+name: self-call
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  call:
+    uses: ./.github/workflows/reusable.yml
+    with:
+      greeting: hello from the same repository
+    secrets:
+      PROBE_SECRET: ${{ secrets.PROBE_SECRET }}
