@@ -28,7 +28,7 @@ jobs:
       secret_seen: ${{ steps.secret.outputs.seen }}
     steps:
       - name: Version of this reusable workflow
-        run: echo "reusable-probe version 1"
+        run: echo "reusable-probe version 2"
       - name: Input
         env:
           GREETING: ${{ inputs.greeting }}
